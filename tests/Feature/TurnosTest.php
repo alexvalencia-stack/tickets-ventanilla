@@ -9,6 +9,7 @@ use App\Models\Ventanilla;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class TurnosTest extends TestCase
@@ -47,8 +48,11 @@ class TurnosTest extends TestCase
 
     public function test_el_kiosco_muestra_requisitos_y_emite_el_turno(): void
     {
-        $this->get('/')->assertOk()->assertSee('Certificado')->assertSee('Turnos para hoy hasta las 12:00');
-        $this->get("/tramites/{$this->recepcion->id}")->assertOk()->assertSee('Escritura')->assertSee('Sacar turno')->assertSee('Número de cédula');
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Kiosco/Index')
+            ->where('grupos.0.tramites.0.nombre', 'Certificado')
+            ->where('grupos.0.etiqueta.texto', 'Turnos para hoy hasta las 12:00'));
+        $this->get("/tramites/{$this->recepcion->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('Kiosco/Tramite')
+            ->where('tramite.requisitos', ['Cédula', 'Escritura'])->where('disponible', true)->where('esHoy', true)->where('pideCedula', true));
 
         // Con cupo, también los turnos para hoy piden cédula.
         $this->from('/')->post('/turnos', ['tramite_id' => $this->recepcion->id])->assertSessionHasErrors('cedula');
@@ -58,9 +62,10 @@ class TurnosTest extends TestCase
             ->assertRedirect('/turnos/'.Turno::first()->token);
         $this->assertSame([today()->toDateString(), '1712345675'], [Turno::first()->fecha, Turno::first()->cedula]);
         $this->assertTrue(Turno::first()->preferente);
-        $this->get('/turnos/'.Turno::first()->token)->assertOk()->assertSee('R-001')->assertSee('Usted es el siguiente')
-            ->assertSee('<svg class="qr"', false)->assertSee('Guardar como imagen')
-            ->assertDontSee('Certificado</strong>', false)->assertDontSee('fecha-turno'); // turno de hoy: sin fecha // el ticket solo muestra el número; el resto va en el QR
+        // El ticket muestra el número; el trámite y la cédula van solo dentro del QR. Turno de hoy: sin fecha visible.
+        $this->get('/turnos/'.Turno::first()->token)->assertOk()->assertInertia(fn (Assert $p) => $p->component('Kiosco/Ticket')
+            ->where('turno.codigo', 'R-001')->where('turno.estado', 'espera')->where('situacion', 'espera')->where('delante', 0)
+            ->where('diaReservado', null)->has('qr')->missing('turno.tramite')->missing('turno.cedula'));
         $texto = Turno::first()->textoQr();
         foreach (['Turno: R-001 (preferente)', 'Trámite: Certificado', 'Cédula: 1712345675', 'Válido: lunes 16/11/2026'] as $dato) {
             $this->assertStringContainsString($dato, $texto);
@@ -75,8 +80,10 @@ class TurnosTest extends TestCase
         $this->travelTo(today()->setTime(12, 0)); // lunes 12:00
         $martes = today()->addDay()->toDateString();
 
-        $this->get('/')->assertOk()->assertSee('Hoy ya no hay turnos');
-        $this->get("/tramites/{$this->recepcion->id}")->assertOk()->assertSee('Número de cédula')->assertSee('Sacar turno para el martes 17');
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('grupos.1.etiqueta.texto', 'Hoy ya no hay turnos · se entregan para el martes 17 de noviembre'));
+        $this->get("/tramites/{$this->recepcion->id}")->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('esHoy', false)->where('dia', 'martes 17 de noviembre')->where('pideCedula', true));
 
         // Sin cédula, mal escrita o inventada (dígito verificador errado), no se reserva.
         foreach ([[], ['cedula' => '123'], ['cedula' => '0912345678'], ['cedula' => '9912345675']] as $extra) {
@@ -87,7 +94,8 @@ class TurnosTest extends TestCase
         $this->post('/turnos', ['tramite_id' => $this->recepcion->id, 'cedula' => '0912345675'])->assertRedirect();
         $turno = Turno::first();
         $this->assertSame([$martes, 'R-001', '0912345675'], [$turno->fecha, $turno->codigo, $turno->cedula]);
-        $this->get("/turnos/{$turno->token}")->assertOk()->assertSee('<p class="fecha-turno">Válido solo el<br><strong>martes 17 de noviembre</strong></p>', false);
+        $this->get("/turnos/{$turno->token}")->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('situacion', 'futuro')->where('diaReservado', 'martes 17 de noviembre'));
 
         // Una cédula, un turno pendiente.
         $this->from('/')->post('/turnos', ['tramite_id' => $this->recepcion->id, 'cedula' => '0912345675'])->assertSessionHasErrors('cedula');
@@ -96,7 +104,7 @@ class TurnosTest extends TestCase
         // Las entregas no tienen hora límite ni cupo: siguen saliendo para hoy y sin cédula.
         $this->post('/turnos', ['tramite_id' => $this->entrega->id])->assertRedirect();
         $this->assertSame([today()->toDateString(), null], [Turno::where('codigo', 'E-001')->value('fecha'), Turno::where('codigo', 'E-001')->value('cedula')]);
-        $this->get("/tramites/{$this->entrega->id}")->assertOk()->assertDontSee('Número de cédula');
+        $this->get("/tramites/{$this->entrega->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->where('pideCedula', false));
 
         // Al día siguiente el reservado es el primero de la fila y quien llega esa mañana sigue la numeración.
         $this->travelTo(today()->addDay()->setTime(8, 30));
@@ -128,7 +136,8 @@ class TurnosTest extends TestCase
         }
         $this->assertNull(Turno::fechaPara($this->recepcion));
         $this->from('/')->post('/turnos', ['tramite_id' => $this->recepcion->id, 'cedula' => '0912345675'])->assertSessionHasErrors('tramite_id');
-        $this->get("/tramites/{$this->recepcion->id}")->assertOk()->assertSee('Escritura')->assertDontSee('Sacar turno');
+        $this->get("/tramites/{$this->recepcion->id}")->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('tramite.requisitos', ['Cédula', 'Escritura'])->where('disponible', false));
     }
 
     public function test_el_administrador_cambia_los_cupos(): void
@@ -136,13 +145,13 @@ class TurnosTest extends TestCase
         $this->actingAs(User::factory()->create(['rol' => 'admin']));
         $this->post('/admin/cupos', ['cupo' => ['recepcion' => '40', 'entrega' => '']])->assertRedirect();
         $this->assertSame([40, null], [DB::table('cupos')->where('categoria', 'recepcion')->value('cupo'), DB::table('cupos')->where('categoria', 'entrega')->value('cupo')]);
-        $this->get('/admin/tramites')->assertOk()->assertSee('Turnos por día');
+        $this->get('/admin/tramites')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Admin/Tramites')
+            ->where('cupos.0.cupo', 40)->where('cupos.1.cupo', null));
     }
 
     public function test_el_ciudadano_recupera_su_turno_con_la_cedula(): void
     {
-        $this->get('/')->assertSee('Recupérelo con su número de cédula');
-        $this->get('/recuperar')->assertOk()->assertSee('Buscar mi turno');
+        $this->get('/recuperar')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Kiosco/Recuperar'));
 
         $turno = Turno::emitir($this->recepcion, fecha: today()->addDay()->toDateString(), cedula: '1712345675');
         $this->post('/recuperar', ['cedula' => '1712345675'])->assertRedirect("/turnos/{$turno->token}");
@@ -197,7 +206,8 @@ class TurnosTest extends TestCase
         $operador = $this->operador();
         $this->actingAs($operador);
 
-        $this->get('/ventanilla')->assertOk()->assertSee('Llamar siguiente');
+        $this->get('/ventanilla')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Ventanilla')
+            ->where('actual', null)->where('enEspera', 2)->has('cola', 2));
         $this->post('/ventanilla/llamar')->assertRedirect();
         $turno = Turno::where('codigo', 'R-001')->first();
         $this->assertSame(['llamado', $operador->ventanilla_id], [$turno->estado, $turno->ventanilla_id]);
@@ -205,13 +215,14 @@ class TurnosTest extends TestCase
         // Con un turno abierto no puede tomar otro.
         $this->post('/ventanilla/llamar')->assertSessionHasErrors('turno');
         $this->assertSame(1, Turno::where('estado', 'llamado')->count());
-        $this->get('/ventanilla')->assertOk()->assertSee('Finalizar atención')->assertSee('Escritura');
+        $this->get('/ventanilla')->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('actual.codigo', 'R-001')->where('actual.requisitos', ['Cédula', 'Escritura']));
 
         $this->post("/ventanilla/turnos/{$turno->id}/rellamar")->assertRedirect();
         $this->assertSame(2, $turno->fresh()->llamadas);
-        $this->getJson('/pantalla/datos')->assertOk()
-            ->assertJsonPath('turnos.0.codigo', 'R-001')->assertJsonPath('turnos.0.clave', "{$turno->id}:2")
-            ->assertJsonPath('turnos.0.activo', true)->assertJsonPath('en_espera', 1);
+        $this->get('/pantalla')->assertOk()->assertInertia(fn (Assert $p) => $p->component('Pantalla')
+            ->where('turnos.0.codigo', 'R-001')->where('turnos.0.clave', "{$turno->id}:2")
+            ->where('turnos.0.activo', true)->where('enEspera', 1));
 
         $this->post("/ventanilla/turnos/{$turno->id}/atendido")->assertRedirect();
         $this->assertSame('atendido', $turno->fresh()->estado);

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Tramite;
 use App\Models\Turno;
 use App\Models\Ventanilla;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 
 class VentanillaController extends Controller
 {
@@ -13,20 +15,35 @@ class VentanillaController extends Controller
     {
         $user = $request->user();
         $ventanilla = $user->ventanilla;
+        $actual = $this->actual($request);
 
-        return view('ventanilla', [
-            'ventanilla' => $ventanilla,
-            'ventanillas' => Ventanilla::where('activo', true)->orderBy('nombre')->get(),
-            'actual' => $this->actual($request),
-            'cola' => Turno::enCola($ventanilla?->categoria)->with('tramite')->limit(8)->get(),
+        return Inertia::render('Ventanilla', [
+            'ventanilla' => $ventanilla ? [
+                'id' => $ventanilla->id,
+                'nombre' => $ventanilla->nombre,
+                'atiende' => $ventanilla->categoria ? Tramite::CATEGORIAS[$ventanilla->categoria][0] : null,
+            ] : null,
+            'ventanillas' => Ventanilla::where('activo', true)->orderBy('nombre')->get(['id', 'nombre']),
+            'actual' => $actual ? [
+                'id' => $actual->id,
+                'codigo' => $actual->codigo,
+                'preferente' => $actual->preferente,
+                'tramite' => $actual->tramite->nombre,
+                'cedula' => $actual->cedula,
+                'llamadoA' => $actual->llamado_at->format('H:i'),
+                'llamadas' => $actual->llamadas,
+                'requisitos' => $actual->tramite->listaRequisitos(),
+            ] : null,
+            'cola' => Turno::enCola($ventanilla?->categoria)->with('tramite')->limit(8)->get()->map(fn (Turno $t) => [
+                'id' => $t->id,
+                'codigo' => $t->codigo,
+                'tramite' => $t->tramite->nombre,
+                'preferente' => $t->preferente,
+                'hora' => $t->created_at->format('H:i'),
+            ]),
             'enEspera' => Turno::enCola($ventanilla?->categoria)->count(),
             'atendidosHoy' => Turno::hoy()->where('user_id', $user->id)->where('estado', 'atendido')->count(),
         ]);
-    }
-
-    public function datos(Request $request)
-    {
-        return ['en_espera' => Turno::enCola($request->user()->ventanilla?->categoria)->count()];
     }
 
     public function elegir(Request $request)

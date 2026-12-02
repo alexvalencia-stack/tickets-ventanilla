@@ -1,6 +1,11 @@
 # Sistema de turnos · Catastros y Avalúos
 
-Turnero de ventanilla para la Dirección de Catastros y Avalúos (GAD Municipal). Laravel 13 + PostgreSQL.
+Turnero de ventanilla para la Dirección de Catastros y Avalúos (GAD Municipal).
+Laravel 13 + PostgreSQL en el servidor; las pantallas están hechas en React (TypeScript) con Inertia.
+
+- `app/` — lógica en Laravel: turnos, cupos, cédula, QR, permisos.
+- `resources/js/pages/` — una página de React por pantalla; `resources/js/components/` — piezas comunes.
+- Los controladores entregan los datos ya listos con `Inertia::render('Kiosco/Index', [...])` y React los muestra.
 
 ## Arrancar
 
@@ -41,11 +46,12 @@ Las cuentas iniciales están en `database/seeders/DatabaseSeeder.php`. Cámbiela
 
 ## Instalar en otro equipo
 
-Requiere PHP 8.3+, Composer y PostgreSQL con la extensión `pdo_pgsql`:
+Requiere PHP 8.3+, Composer, Node.js 20+ y PostgreSQL con la extensión `pdo_pgsql`:
 
 ```bash
 sudo apt install postgresql php8.3-pgsql
 composer install
+npm install && npm run build                         # compila las pantallas de React
 cp .env.example .env && php artisan key:generate   # ajustar DB_* en .env
 php artisan migrate --seed
 php artisan test                                    # usa la base tickets_test
@@ -56,3 +62,13 @@ En este equipo PostgreSQL no está instalado en el sistema: `entorno.sh` usa una
 
 Los requisitos cargados son de referencia (tomados de trámites publicados por varios municipios en gob.ec):
 hay que validarlos con la Dirección y corregirlos en Administración > Trámites.
+
+## Modificar las pantallas
+
+Mientras edita archivos de `resources/js`, deje corriendo en otra terminal:
+
+```bash
+npm run dev
+```
+
+Los cambios se ven al instante en el navegador. `bash iniciar.sh` vuelve a compilar todo al arrancar.

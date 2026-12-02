@@ -18,7 +18,6 @@ Route::get('/turnos/{turno:token}', [KioscoController::class, 'ticket'])->name('
 
 // Pantalla de la sala de espera (pública)
 Route::get('/pantalla', [PantallaController::class, 'index'])->name('pantalla');
-Route::get('/pantalla/datos', [PantallaController::class, 'datos'])->name('pantalla.datos');
 
 Route::get('/login', [LoginController::class, 'show'])->name('login');
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1');
@@ -26,7 +25,6 @@ Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
 Route::middleware('auth')->group(function () {
     Route::get('/ventanilla', [VentanillaController::class, 'index'])->name('ventanilla');
-    Route::get('/ventanilla/datos', [VentanillaController::class, 'datos'])->name('ventanilla.datos');
     Route::post('/ventanilla/elegir', [VentanillaController::class, 'elegir'])->name('ventanilla.elegir');
     Route::post('/ventanilla/llamar', [VentanillaController::class, 'llamar'])->name('ventanilla.llamar');
     Route::post('/ventanilla/turnos/{turno}/{accion}', [VentanillaController::class, 'accion'])

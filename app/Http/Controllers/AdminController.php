@@ -7,9 +7,11 @@ use App\Models\Turno;
 use App\Models\User;
 use App\Models\Ventanilla;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
 
 class AdminController extends Controller
 {
@@ -23,25 +25,105 @@ class AdminController extends Controller
         $llamados = $turnos->whereNotNull('llamado_at')->filter(fn ($t) => $t->created_at->toDateString() === $t->fecha);
         $finalizados = $turnos->where('estado', 'atendido');
 
-        return view('admin.inicio', [
+        return Inertia::render('Admin/Inicio', [
             'fecha' => $fecha,
-            'turnos' => $turnos,
-            'esperaPromedio' => round($llamados->avg(fn ($t) => $t->created_at->diffInMinutes($t->llamado_at)) ?? 0),
-            'atencionPromedio' => round($finalizados->avg(fn ($t) => $t->llamado_at->diffInMinutes($t->finalizado_at)) ?? 0),
-            'porTramite' => $turnos->groupBy('tramite.nombre')->map->count()->sortDesc(),
+            'fechaTexto' => Carbon::parse($fecha)->translatedFormat('l j \d\e F \d\e Y'),
+            'fechaMaxima' => today()->addDays(10)->toDateString(),
+            'indicadores' => [
+                ['valor' => $turnos->count(), 'texto' => 'Turnos emitidos'],
+                ['valor' => $turnos->where('estado', 'espera')->count(), 'texto' => 'En espera'],
+                ['valor' => $finalizados->count(), 'texto' => 'Atendidos'],
+                ['valor' => $turnos->where('estado', 'ausente')->count(), 'texto' => 'No se presentaron'],
+                ['valor' => round($llamados->avg(fn ($t) => $t->created_at->diffInMinutes($t->llamado_at)) ?? 0).' min', 'texto' => 'Espera promedio'],
+                ['valor' => round($finalizados->avg(fn ($t) => $t->llamado_at->diffInMinutes($t->finalizado_at)) ?? 0).' min', 'texto' => 'Atención promedio'],
+            ],
+            'porTramite' => $turnos->groupBy('tramite.nombre')->map->count()->sortDesc()
+                ->map(fn ($cantidad, $nombre) => ['nombre' => $nombre, 'cantidad' => $cantidad])->values(),
         ]);
     }
 
     public function lista(Request $request)
     {
         $recurso = $request->route('recurso');
-        $items = match ($recurso) {
-            'tramites' => Tramite::orderBy('orden')->orderBy('nombre')->get(),
-            'ventanillas' => Ventanilla::orderBy('nombre')->get(),
-            'usuarios' => User::with('ventanilla')->orderBy('name')->get(),
+        $titulo = fn (?string $categoria) => $categoria ? Tramite::CATEGORIAS[$categoria][0] : null;
+
+        $datos = match ($recurso) {
+            'tramites' => [
+                'items' => Tramite::orderBy('orden')->orderBy('nombre')->get()->map(fn (Tramite $t) => [
+                    'id' => $t->id,
+                    'orden' => $t->orden,
+                    'nombre' => $t->nombre,
+                    'tipo' => $titulo($t->categoria),
+                    'horaLimite' => $t->horaLimiteCorta(),
+                    'requisitos' => count($t->listaRequisitos()),
+                    'activo' => $t->activo,
+                ]),
+                'cupos' => collect(Tramite::CATEGORIAS)->map(fn ($c, $clave) => [
+                    'categoria' => $clave,
+                    'titulo' => $c[0],
+                    'cupo' => DB::table('cupos')->where('categoria', $clave)->value('cupo'),
+                ])->values(),
+                'diasAdelanto' => Turno::DIAS_ADELANTO,
+            ],
+            'ventanillas' => [
+                'items' => Ventanilla::orderBy('nombre')->get()->map(fn (Ventanilla $v) => [
+                    'id' => $v->id,
+                    'nombre' => $v->nombre,
+                    'atiende' => $titulo($v->categoria) ?? 'Todos los trámites',
+                    'activo' => $v->activo,
+                ]),
+            ],
+            'usuarios' => [
+                'items' => User::with('ventanilla')->orderBy('name')->get()->map(fn (User $u) => [
+                    'id' => $u->id,
+                    'nombre' => $u->name,
+                    'email' => $u->email,
+                    'esAdmin' => $u->esAdmin(),
+                    'ventanilla' => $u->ventanilla?->nombre,
+                    'soyYo' => $u->is($request->user()),
+                ]),
+            ],
         };
 
-        return view("admin.$recurso", ['items' => $items, 'cupos' => DB::table('cupos')->pluck('cupo', 'categoria')]);
+        return Inertia::render('Admin/'.ucfirst($recurso), $datos);
+    }
+
+    public function form(Request $request)
+    {
+        // Laravel pasa los parámetros de ruta por posición, no por nombre: se leen de la ruta.
+        [$recurso, $id] = [$request->route('recurso'), $request->route('id')];
+        $item = $id ? self::MODELOS[$recurso]::findOrFail($id) : null;
+
+        $valores = match ($recurso) {
+            'tramites' => [
+                'nombre' => $item->nombre ?? '',
+                'descripcion' => $item->descripcion ?? '',
+                'categoria' => $item->categoria ?? 'recepcion',
+                'hora_limite' => $item?->horaLimiteCorta() ?? '',
+                'orden' => $item->orden ?? 0,
+                'requisitos' => $item->requisitos ?? '',
+                'activo' => $item->activo ?? true,
+            ],
+            'ventanillas' => [
+                'nombre' => $item->nombre ?? '',
+                'categoria' => $item->categoria ?? '',
+                'activo' => $item->activo ?? true,
+            ],
+            'usuarios' => [
+                'name' => $item->name ?? '',
+                'email' => $item->email ?? '',
+                'rol' => $item->rol ?? 'operador',
+                'ventanilla_id' => $item->ventanilla_id ?? '',
+                'password' => '',
+            ],
+        };
+
+        return Inertia::render('Admin/'.['tramites' => 'TramiteForm', 'ventanillas' => 'VentanillaForm', 'usuarios' => 'UsuarioForm'][$recurso], [
+            'id' => $item?->id,
+            'valores' => $valores,
+            'categorias' => collect(Tramite::CATEGORIAS)->map(fn ($c, $clave) => ['valor' => $clave, 'titulo' => $c[0], 'prefijo' => $c[1]])->values(),
+            'ventanillas' => Ventanilla::orderBy('nombre')->get(['id', 'nombre']),
+        ]);
     }
 
     /** Máximo de turnos por día para cada tipo de trámite. Vacío = sin límite. */
@@ -54,18 +136,6 @@ class AdminController extends Controller
         }
 
         return back()->with('aviso', 'Cupos guardados.');
-    }
-
-    public function form(Request $request)
-    {
-        // Laravel pasa los parámetros de ruta por posición, no por nombre: se leen de la ruta.
-        [$recurso, $id] = [$request->route('recurso'), $request->route('id')];
-        $clase = self::MODELOS[$recurso];
-
-        return view("admin.$recurso-form", [
-            'item' => $id ? $clase::findOrFail($id) : new $clase,
-            'ventanillas' => Ventanilla::orderBy('nombre')->get(),
-        ]);
     }
 
     public function guardar(Request $request)

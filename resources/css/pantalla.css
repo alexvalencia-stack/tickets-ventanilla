@@ -1,0 +1,21 @@
+/* Pantalla de la sala de espera (TV). Todo cuelga de .pantalla para no afectar a las demás páginas. */
+.pantalla { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; background: #0b1220; color: #fff; }
+.pantalla header, .pantalla footer { display: flex; justify-content: space-between; align-items: center; gap: 2vw; padding: 1.6vh 3vw; background: #0f172a; font-size: clamp(1rem, 2.2vh, 1.6rem); }
+.pantalla header strong { font-size: 1.3em; }
+.pantalla .reloj { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.5em; }
+.pantalla main { display: grid; grid-template-columns: 3fr 2fr; gap: 2vw; padding: 2.5vh 3vw; min-height: 0; }
+.pantalla .ahora { background: #fbbf24; color: #0f172a; border-radius: 2vw; display: grid; place-content: center; text-align: center; padding: 2vh 2vw; }
+.pantalla .ahora.vacia { background: #1e293b; color: #cbd5e1; }
+.pantalla .ahora small { font-size: clamp(1.2rem, 4vh, 3rem); font-weight: 600; }
+.pantalla .ahora .codigo { white-space: nowrap; font-size: clamp(4rem, min(30vh, 16vw), 20rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.pantalla .ahora .ventanilla { font-size: clamp(2rem, 8vh, 6rem); font-weight: 700; }
+.pantalla .ahora.destello { animation: destello 1s ease-in-out 3; }
+@keyframes destello { 50% { background: #fff; } }
+.pantalla .lista { display: flex; flex-direction: column; gap: 1.2vh; min-height: 0; }
+.pantalla .lista h2 { margin: 0; font-size: clamp(1rem, 2.6vh, 1.8rem); font-weight: 600; color: #94a3b8; }
+.pantalla .fila { flex: 1; max-height: 17vh; display: flex; justify-content: space-between; align-items: center; gap: 1vw; background: #1e293b; border-radius: 1vw; padding: 0 2vw; font-size: clamp(1.4rem, 5.5vh, 4rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+.pantalla .fila span:last-child { font-size: .6em; font-weight: 600; color: #cbd5e1; text-align: right; }
+.pantalla .sonido { font: inherit; font-weight: 700; padding: .6em 1.2em; border-radius: .6em; border: 0; background: #fbbf24; color: #0f172a; cursor: pointer; }
+.pantalla .sonido:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@media (orientation: portrait) { .pantalla main { grid-template-columns: 1fr; grid-template-rows: 3fr 2fr; } }
+@media (prefers-reduced-motion: reduce) { .pantalla .ahora.destello { animation: none; } }
