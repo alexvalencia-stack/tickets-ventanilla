@@ -14,6 +14,7 @@
 .pantalla .lista { display: flex; flex-direction: column; gap: 1.2vh; min-height: 0; }
 .pantalla .lista h2 { margin: 0; font-size: clamp(1rem, 2.6vh, 1.8rem); font-weight: 600; color: #94a3b8; }
 .pantalla .fila { flex: 1; max-height: 17vh; display: flex; justify-content: space-between; align-items: center; gap: 1vw; background: #1e293b; border-radius: 1vw; padding: 0 2vw; font-size: clamp(1.4rem, 5.5vh, 4rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+.pantalla .fila.activo { outline: .4vh solid #fbbf24; } /* sigue en atención */
 .pantalla .fila span:last-child { font-size: .6em; font-weight: 600; color: #cbd5e1; text-align: right; }
 .pantalla .sonido { font: inherit; font-weight: 700; padding: .6em 1.2em; border-radius: .6em; border: 0; background: #fbbf24; color: #0f172a; cursor: pointer; }
 .pantalla .sonido:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }

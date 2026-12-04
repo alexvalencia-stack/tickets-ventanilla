@@ -7,7 +7,9 @@ use App\Models\Turno;
 use App\Models\User;
 use App\Models\Ventanilla;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -173,6 +175,16 @@ class TurnosTest extends TestCase
             $this->post('/recuperar', ['cedula' => '0912345675']);
         }
         $this->post('/recuperar', ['cedula' => '0912345675'])->assertStatus(429);
+    }
+
+    public function test_una_pagina_vencida_se_recarga_en_vez_de_mostrar_error_419(): void
+    {
+        // Simula un formulario enviado con el código de seguridad vencido (en las pruebas CSRF está desactivado).
+        Route::post('/_prueba-419', fn () => throw new TokenMismatchException)->middleware('web');
+
+        $this->from('/ventanilla')->post('/_prueba-419')
+            ->assertRedirect('/ventanilla')
+            ->assertSessionHas('aviso', 'La página estuvo abierta mucho tiempo y se actualizó. Vuelva a intentarlo.');
     }
 
     public function test_se_llama_primero_al_preferente_y_luego_por_orden_de_llegada(): void

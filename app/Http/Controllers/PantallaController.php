@@ -12,7 +12,7 @@ class PantallaController extends Controller
         // Primero los que están siendo llamados ahora; después los últimos ya atendidos.
         $turnos = Turno::hoy()->whereNotNull('llamado_at')->with('ventanilla')
             ->orderByRaw("case when estado = 'llamado' then 0 else 1 end")
-            ->orderByDesc('updated_at')->limit(6)->get();
+            ->orderByDesc('updated_at')->orderByDesc('id')->limit(6)->get(); // id: desempata llamados del mismo segundo
 
         return Inertia::render('Pantalla', [
             'turnos' => $turnos->map(fn (Turno $t) => [
