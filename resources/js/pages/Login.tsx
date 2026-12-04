@@ -1,8 +1,10 @@
 import { useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import Layout from '../components/Layout';
 
 export default function Login() {
     const form = useForm({ email: '', password: '', recordar: false });
+    const [verClave, setVerClave] = useState(false);
 
     return (
         <Layout titulo="Ingreso del personal">
@@ -15,8 +17,14 @@ export default function Login() {
                 </div>
                 <div className="campo">
                     <label htmlFor="password">Contraseña</label>
-                    <input id="password" type="password" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)}
-                        autoComplete="current-password" required />
+                    <div className="campo-clave">
+                        <input id="password" type={verClave ? 'text' : 'password'} value={form.data.password}
+                            onChange={(e) => form.setData('password', e.target.value)} autoComplete="current-password" required />
+                        <button type="button" className="ver-clave" aria-pressed={verClave} aria-controls="password"
+                            onClick={() => setVerClave(!verClave)}>
+                            {verClave ? 'Ocultar' : 'Mostrar'}
+                        </button>
+                    </div>
                 </div>
                 <label className="campo-check">
                     <input type="checkbox" checked={form.data.recordar} onChange={(e) => form.setData('recordar', e.target.checked)} />
